@@ -252,6 +252,85 @@ PeaversCommons.Events:Init(addonName, function()
     end
     playerEvents:SetScript("OnEvent", RefreshBars)
 
+    -- MP/s and HP/s (see Stats.lua). Their events are registered only while
+    -- their bars are shown; CreateBars re-evaluates that on every rebuild.
+    local Stats = PDS.Stats
+    local HEALTH_REGEN, MANA_REGEN = Stats.STAT_TYPES.HEALTH_REGEN, Stats.STAT_TYPES.MANA_REGEN
+    local regenEvents = CreateFrame("Frame")
+    local healthTicker, ruleTimer
+
+    local function UpdateRegenBar(statType)
+        if PDS.BarManager and PDS.BarManager.UpdateBar then
+            PDS.BarManager:UpdateBar(statType)
+        end
+    end
+
+    local function StopHealthTicker()
+        if healthTicker then
+            healthTicker:Cancel()
+            healthTicker = nil
+        end
+    end
+
+    -- The measured rate ages out on its own, so it is redrawn once a second
+    -- while it still has gains in its window, and not at all otherwise.
+    local function StartHealthTicker()
+        if healthTicker then return end
+        healthTicker = C_Timer.NewTicker(1, function()
+            UpdateRegenBar(HEALTH_REGEN)
+            if not Stats:HealthRateDecaying() then
+                StopHealthTicker()
+            end
+        end)
+    end
+
+    regenEvents:SetScript("OnEvent", function(_, event, _, _, spellID)
+        if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
+            if Stats:SampleHealth() then
+                UpdateRegenBar(HEALTH_REGEN)
+                StartHealthTicker()
+            end
+        elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+            -- Forever: the five-second rule starts now, and the bar goes back
+            -- to the resting rate when it ends
+            if Stats:OnPlayerSpellCast(spellID) then
+                UpdateRegenBar(MANA_REGEN)
+                if ruleTimer then ruleTimer:Cancel() end
+                ruleTimer = C_Timer.NewTimer(Stats.FIVE_SECOND_RULE + 0.05, function()
+                    ruleTimer = nil
+                    UpdateRegenBar(MANA_REGEN)
+                end)
+            end
+        else
+            -- A form change, or (retail) entering or leaving combat
+            UpdateRegenBar(MANA_REGEN)
+        end
+    end)
+
+    function PDS.UpdateRegenEvents()
+        local show = PDS.Config.showStats or {}
+        regenEvents:UnregisterAllEvents()
+        StopHealthTicker()
+        if show[MANA_REGEN] then
+            regenEvents:RegisterUnitEvent("UNIT_DISPLAYPOWER", "player")
+            if Stats.isForever then
+                regenEvents:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+            else
+                regenEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+                regenEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+            end
+        end
+        if show[HEALTH_REGEN] and Stats.healthRegenMeasured then
+            regenEvents:RegisterUnitEvent("UNIT_HEALTH", "player")
+            regenEvents:RegisterUnitEvent("UNIT_MAXHEALTH", "player")
+            Stats:SampleHealth()
+            if Stats:HealthRateDecaying() then
+                StartHealthTicker()
+            end
+        end
+    end
+    PDS.UpdateRegenEvents()
+
     -- Rating changes that arrive without an aura on the player
     PeaversCommons.Events:RegisterEvent("COMBAT_RATING_UPDATE", RefreshBars)
     PeaversCommons.Events:RegisterEvent("MASTERY_UPDATE", RefreshBars)

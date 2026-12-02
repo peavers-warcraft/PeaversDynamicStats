@@ -24,8 +24,9 @@ BarManager.previousValues = {}
 
 -- Should this bar be hidden because its value is 0 and auto-hide is enabled?
 -- Returns false for secret values so we never compare them against 0.
-local function ShouldHideForZero(value)
+local function ShouldHideForZero(value, statType)
     if not PDS.Config.autoHideZeroStats then return false end
+    if PDS.Stats:IsRateStat(statType) then return false end
     if PDS.Stats.IsSecretValue(value) then return false end
     return value == 0
 end
@@ -82,7 +83,7 @@ function BarManager:CreateBars(parent)
             bar:Update(value)
             bar:UpdateColor()
 
-            bar.hiddenByZero = ShouldHideForZero(value)
+            bar.hiddenByZero = ShouldHideForZero(value, statType)
             if bar.hiddenByZero then
                 bar.frame:Hide()
             else
@@ -96,7 +97,23 @@ function BarManager:CreateBars(parent)
 
     self:UpdateHighestRatingHighlight()
 
+    -- The regen bars need events of their own only while they are shown
+    if PDS.UpdateRegenEvents then
+        PDS.UpdateRegenEvents()
+    end
+
     return math.abs(yOffset)
+end
+
+-- Refreshes one bar outside a full update (the regen bars, between stat events)
+function BarManager:UpdateBar(statType)
+    local bar = self:GetBar(statType)
+    if not bar then return end
+    local value = PDS.Stats:GetValue(statType)
+    bar:Update(value)
+    if not PDS.Stats.IsSecretValue(value) then
+        self.previousValues[statType] = value
+    end
 end
 
 -- Re-positions visible bars to remove gaps left by hidden ones.
@@ -289,6 +306,8 @@ function BarManager:UpdateAllBars()
 
             if value ~= self.previousValues[statKey] then
                 local change = value - self.previousValues[statKey]
+                -- A rate moves every second; a "+0.4" after each would be noise
+                if PDS.Stats:IsRateStat(statKey) then change = nil end
                 bar:Update(value, nil, change)
                 bar:UpdateColor()
                 self.previousValues[statKey] = value
@@ -297,7 +316,7 @@ function BarManager:UpdateAllBars()
                 bar:UpdateColor()
             end
 
-            local shouldHide = ShouldHideForZero(value)
+            local shouldHide = ShouldHideForZero(value, statKey)
             if shouldHide ~= (bar.hiddenByZero == true) then
                 bar.hiddenByZero = shouldHide
                 layoutDirty = true

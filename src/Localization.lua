@@ -44,6 +44,8 @@ Locales["enUS"] = {
     ["STAT_SPELL_POWER"] = "Spell Power",
     ["STAT_BONUS_HEALING"] = "Bonus Healing",
     ["STAT_SPELL_CRIT"] = "Spell Crit",
+    ["STAT_HEALTH_REGEN"] = "HP/s",
+    ["STAT_MANA_REGEN"] = "MP/s",
     
     -- Commands
     ["CMD_TOGGLE"] = "Toggle stats display",
@@ -210,6 +212,8 @@ Locales["zhCN"] = {
     ["STAT_SPELL_POWER"] = "法术强度",
     ["STAT_BONUS_HEALING"] = "治疗加成",
     ["STAT_SPELL_CRIT"] = "法术爆击",
+    ["STAT_HEALTH_REGEN"] = "生命/秒",
+    ["STAT_MANA_REGEN"] = "法力/秒",
     
     -- Commands
     ["CMD_TOGGLE"] = "切换属性显示",
@@ -359,6 +363,8 @@ Locales["zhTW"] = {
     ["STAT_SPELL_POWER"] = "法術能量",
     ["STAT_BONUS_HEALING"] = "治療加成",
     ["STAT_SPELL_CRIT"] = "法術致命一擊",
+    ["STAT_HEALTH_REGEN"] = "生命/秒",
+    ["STAT_MANA_REGEN"] = "法力/秒",
     
     -- Commands
     ["CMD_TOGGLE"] = "切換屬性顯示",
@@ -508,6 +514,8 @@ Locales["koKR"] = {
     ["STAT_SPELL_POWER"] = "주문력",
     ["STAT_BONUS_HEALING"] = "치유량",
     ["STAT_SPELL_CRIT"] = "주문 치명타",
+    ["STAT_HEALTH_REGEN"] = "생명력/초",
+    ["STAT_MANA_REGEN"] = "마나/초",
     
     -- Commands
     ["CMD_TOGGLE"] = "능력치 표시 전환",
