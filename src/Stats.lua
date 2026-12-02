@@ -415,6 +415,143 @@ function StatAPI.GetForeverPower(statType)
     return 0
 end
 
+--------------------------------------------------------------------------------
+-- MP/s and HP/s
+--
+-- Mana regen is the game's own figure, per second. GetPowerRegen returns the
+-- resting rate and the rate while casting; the bar shows whichever is running.
+-- On retail that is the second one in combat. WoW Forever keeps vanilla's
+-- five-second rule instead: for five seconds after a spell that costs mana,
+-- regen drops to the casting rate, in combat or not. GetPowerRegen answers for
+-- the current power type, so a druid in cat form would get energy; mana is
+-- then asked for by type. Both returns are secret in combat, which only rules
+-- out arithmetic: choosing one and showing it is fine.
+--
+-- Health regen has no API on retail. Where the client still has
+-- GetUnitHealthRegenRateFromSpirit that is the figure; everywhere else HP/s is
+-- measured: health gained over the last few seconds (regen and heals
+-- received), from UNIT_HEALTH. Health is secret in restricted combat, and the
+-- bar then holds the rate it had when it was last readable.
+--------------------------------------------------------------------------------
+
+local MANA = (Enum and Enum.PowerType and Enum.PowerType.Mana) or 0
+local FIVE_SECOND_RULE = 5
+Stats.FIVE_SECOND_RULE = FIVE_SECOND_RULE
+local fiveSecondRuleUntil = 0
+
+-- The player cast a spell (UNIT_SPELLCAST_SUCCEEDED). On Forever a spell that
+-- costs mana starts the five-second rule. Returns true when it did.
+function Stats:OnPlayerSpellCast(spellID)
+    if not Stats.isForever or spellID == nil or IsSecretValue(spellID) then return false end
+    local getCost = (C_Spell and C_Spell.GetSpellPowerCost) or GetSpellPowerCost
+    if not getCost then return false end
+    local ok, costs = pcall(getCost, spellID)
+    if not ok or IsSecretValue(costs) or type(costs) ~= "table" then return false end
+    for _, cost in ipairs(costs) do
+        local kind, amount = cost.type, cost.cost
+        if not IsSecretValue(kind) and not IsSecretValue(amount)
+            and kind == MANA and (amount or 0) > 0 then
+            fiveSecondRuleUntil = GetTime() + FIVE_SECOND_RULE
+            return true
+        end
+    end
+    return false
+end
+
+local function ReadManaRegen()
+    local okType, powerType = pcall(UnitPowerType, "player")
+    if okType and not IsSecretValue(powerType) and powerType ~= nil and powerType ~= MANA then
+        return SafeGetMultiValue(GetPowerRegenForPowerType, MANA)
+    end
+    return SafeGetMultiValue(GetPowerRegen)
+end
+
+-- Mana per second right now (possibly a secret value in combat)
+---@return any
+function StatAPI.GetManaRegen()
+    local resting, casting = ReadManaRegen()
+    local useCasting
+    if Stats.isForever then
+        useCasting = GetTime() < fiveSecondRuleUntil
+    else
+        -- Not InCombatLockdown: that is still false while PLAYER_REGEN_DISABLED,
+        -- the event this bar refreshes on, is being handled
+        local ok, fighting = pcall(UnitAffectingCombat, "player")
+        useCasting = ok and not IsSecretValue(fighting) and fighting == true
+    end
+    if useCasting then
+        return DefaultIfNil(casting, 0)
+    end
+    return DefaultIfNil(resting, 0)
+end
+
+-- Retail has no health regen figure, so HP/s is measured there.
+Stats.healthRegenMeasured = GetUnitHealthRegenRateFromSpirit == nil
+
+local HEALTH_WINDOW = 5 -- seconds of gains the measured rate averages over
+local gainTimes, gainAmounts = {}, {}
+local lastHealth, lastHealthMax
+local healthReadable = true
+local heldHealthRate = 0
+
+local function MeasuredHealthRate(now)
+    local cutoff = now - HEALTH_WINDOW
+    while gainTimes[1] and gainTimes[1] <= cutoff do
+        table.remove(gainTimes, 1)
+        table.remove(gainAmounts, 1)
+    end
+    local total = 0
+    for i = 1, #gainAmounts do
+        total = total + gainAmounts[i]
+    end
+    return total / HEALTH_WINDOW
+end
+
+-- Health changed (UNIT_HEALTH / UNIT_MAXHEALTH). Returns true when this was a
+-- gain the measured rate counts.
+function Stats:SampleHealth(now)
+    now = now or GetTime()
+    local health = SafeGetValue(UnitHealth, "player")
+    local maxHealth = SafeGetValue(UnitHealthMax, "player")
+    if IsSecretValue(health) or IsSecretValue(maxHealth) or health == nil or maxHealth == nil then
+        if healthReadable then
+            heldHealthRate = MeasuredHealthRate(now)
+            healthReadable = false
+        end
+        lastHealth, lastHealthMax = nil, nil
+        return false
+    end
+    healthReadable = true
+
+    -- A change of maximum health (a Stamina buff) moves health with it, and
+    -- coming back from 0 is a resurrection: neither is regen.
+    local gained = lastHealth ~= nil and lastHealth > 0
+        and maxHealth == lastHealthMax and health > lastHealth
+    if gained then
+        gainTimes[#gainTimes + 1] = now
+        gainAmounts[#gainAmounts + 1] = health - lastHealth
+    end
+    lastHealth, lastHealthMax = health, maxHealth
+    return gained
+end
+
+-- True while the measured rate still has gains to age out, i.e. it will keep
+-- changing without any new health event.
+function Stats:HealthRateDecaying(now)
+    MeasuredHealthRate(now or GetTime())
+    return healthReadable and gainTimes[1] ~= nil
+end
+
+-- Health per second (possibly a secret value where the client's figure is)
+---@return any
+function StatAPI.GetHealthRegen(now)
+    if not Stats.healthRegenMeasured then
+        return DefaultIfNil(SafeGetValue(GetUnitHealthRegenRateFromSpirit, "player"), 0)
+    end
+    if not healthReadable then return heldHealthRate end
+    return MeasuredHealthRate(now or GetTime())
+end
+
 -- Stat types - updated for 11.0.0+
 Stats.STAT_TYPES = {
     -- Primary stats
@@ -453,6 +590,10 @@ Stats.STAT_TYPES = {
     SPELL_POWER = "SPELL_POWER",
     BONUS_HEALING = "BONUS_HEALING",
     SPELL_CRIT = "SPELL_CRIT",
+
+    -- Regen per second
+    HEALTH_REGEN = "HEALTH_REGEN",
+    MANA_REGEN = "MANA_REGEN",
 }
 
 -- Primary stat lookup for display/bar logic
@@ -468,10 +609,23 @@ Stats.PRIMARY_STATS = {
     [Stats.STAT_TYPES.RANGED_ATTACK_POWER] = true,
     [Stats.STAT_TYPES.SPELL_POWER] = true,
     [Stats.STAT_TYPES.BONUS_HEALING] = true,
+    [Stats.STAT_TYPES.HEALTH_REGEN] = true,
+    [Stats.STAT_TYPES.MANA_REGEN] = true,
 }
 
 function Stats:IsPrimaryStat(statType)
     return Stats.PRIMARY_STATS[statType] == true
+end
+
+-- Per-second rates: they move all the time, so they show no change text and
+-- are never hidden for reading 0.
+Stats.RATE_STATS = {
+    [Stats.STAT_TYPES.HEALTH_REGEN] = true,
+    [Stats.STAT_TYPES.MANA_REGEN] = true,
+}
+
+function Stats:IsRateStat(statType)
+    return Stats.RATE_STATS[statType] == true
 end
 
 -- Spec ID → primary stat lookup. GetSpecializationInfo's first return (the
@@ -591,6 +745,10 @@ Stats.STAT_COLORS = {
     [Stats.STAT_TYPES.SPELL_POWER] = { 0.62, 0.48, 0.82 },
     [Stats.STAT_TYPES.BONUS_HEALING] = { 0.42, 0.78, 0.52 },
     [Stats.STAT_TYPES.SPELL_CRIT] = { 0.90, 0.62, 0.40 },
+
+    -- Regen
+    [Stats.STAT_TYPES.HEALTH_REGEN] = { 0.36, 0.76, 0.40 },
+    [Stats.STAT_TYPES.MANA_REGEN] = { 0.30, 0.52, 0.90 },
 }
 
 -- Store base values for primary stats
@@ -620,7 +778,9 @@ Stats.STAT_ORDER = {
     Stats.STAT_TYPES.AVOIDANCE,
     Stats.STAT_TYPES.DODGE,
     Stats.STAT_TYPES.PARRY,
-    Stats.STAT_TYPES.BLOCK
+    Stats.STAT_TYPES.BLOCK,
+    Stats.STAT_TYPES.HEALTH_REGEN,
+    Stats.STAT_TYPES.MANA_REGEN
 }
 
 -- WoW Forever runs retail's client with vanilla's stats. Its character sheet
@@ -648,7 +808,9 @@ if Stats.isForever then
         Stats.STAT_TYPES.EXPERTISE,
         Stats.STAT_TYPES.DODGE,
         Stats.STAT_TYPES.PARRY,
-        Stats.STAT_TYPES.BLOCK
+        Stats.STAT_TYPES.BLOCK,
+        Stats.STAT_TYPES.HEALTH_REGEN,
+        Stats.STAT_TYPES.MANA_REGEN
     }
 end
 
@@ -773,6 +935,11 @@ function Stats:GetValue(statType)
         value = StatAPI.GetForeverStat(statType)
     elseif Stats.isForever and FOREVER_POWER[statType] then
         value = StatAPI.GetForeverPower(statType)
+
+    elseif statType == Stats.STAT_TYPES.HEALTH_REGEN then
+        value = StatAPI.GetHealthRegen()
+    elseif statType == Stats.STAT_TYPES.MANA_REGEN then
+        value = StatAPI.GetManaRegen()
 
     -- Secondary stats - Using StatAPI wrappers for 12.0 compatibility
     elseif statType == Stats.STAT_TYPES.HASTE then
@@ -1244,6 +1411,10 @@ function Stats:InitializeStatNames()
         [Stats.STAT_TYPES.SPELL_POWER] = PDS.L["STAT_SPELL_POWER"],
         [Stats.STAT_TYPES.BONUS_HEALING] = PDS.L["STAT_BONUS_HEALING"],
         [Stats.STAT_TYPES.SPELL_CRIT] = PDS.L["STAT_SPELL_CRIT"],
+
+        -- Regen
+        [Stats.STAT_TYPES.HEALTH_REGEN] = PDS.L["STAT_HEALTH_REGEN"],
+        [Stats.STAT_TYPES.MANA_REGEN] = PDS.L["STAT_MANA_REGEN"],
     }
 end
 
@@ -1320,6 +1491,15 @@ end
 -- Gets the formatted display value for a stat
 -- Updated for WoW 12.0.5 compatibility with secret value pass-through
 function Stats:GetDisplayValue(statType, value, showRating)
+    -- Rates keep a decimal while small (a vanilla character regens 3.5 HP/s)
+    -- and have no rating to show
+    if self:IsRateStat(statType) then
+        if IsSecretValue(value) or math.abs(value) < 100 then
+            return string.format("%.1f", value)
+        end
+        return string.format("%.0f", value)
+    end
+
     -- 12.0.5+: Secret values work with string.format for display
     if IsSecretValue(value) then
         local fmt = self:IsPrimaryStat(statType) and "%.0f" or "%.2f%%"

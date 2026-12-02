@@ -171,6 +171,9 @@ function Config:InitializeStatSettings()
         ["SPELL_POWER"] = true,
         ["BONUS_HEALING"] = true,
         ["SPELL_CRIT"] = true,
+        -- Regen bars: also opt-in
+        ["HEALTH_REGEN"] = true,
+        ["MANA_REGEN"] = true,
     }
 
     -- Get stat order from Stats module if available
