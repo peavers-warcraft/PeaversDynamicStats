@@ -61,6 +61,7 @@ local function install(forever)
         Require = function() return forever ~= nil end,
         Client = { isForever = forever == true },
     }
+    ---@diagnostic disable-next-line: duplicate-set-field
     _G.UnitClass = function() return classToken, classToken end
     _G.GetCombatRatingBonus = stat("GetCombatRatingBonus", function(i) return sheet.bonus[i] or 0 end)
     _G.GetCombatRating = stat("GetCombatRating", function(i) return sheet.rating[i] or 0 end)

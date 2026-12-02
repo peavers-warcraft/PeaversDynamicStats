@@ -14,6 +14,7 @@
 --------------------------------------------------------------------------------
 
 -- The game's Lua is 5.1, where unpack is a global; the file under test uses it
+---@diagnostic disable-next-line: deprecated
 _G.unpack = _G.unpack or table.unpack -- luacheck: ignore 122 143
 local unpack = _G.unpack
 local failures = 0
@@ -71,6 +72,7 @@ local function install(forever, withSpirit)
     ---@diagnostic disable-next-line: missing-fields
     _G.PeaversCommons = { Require = function() return true end, Client = { isForever = forever } }
     _G.Enum = { PowerType = { Mana = 0 } }
+    ---@diagnostic disable-next-line: duplicate-set-field
     _G.UnitClass = function() return "DRUID", "DRUID" end
     _G.GetTime = function() return now end
     _G.InCombatLockdown = function() return inCombat end

@@ -443,7 +443,7 @@ local fiveSecondRuleUntil = 0
 -- costs mana starts the five-second rule. Returns true when it did.
 function Stats:OnPlayerSpellCast(spellID)
     if not Stats.isForever or spellID == nil or IsSecretValue(spellID) then return false end
-    local getCost = (C_Spell and C_Spell.GetSpellPowerCost) or GetSpellPowerCost
+    local getCost = (C_Spell and C_Spell.GetSpellPowerCost) or _G.GetSpellPowerCost
     if not getCost then return false end
     local ok, costs = pcall(getCost, spellID)
     if not ok or IsSecretValue(costs) or type(costs) ~= "table" then return false end
@@ -486,7 +486,7 @@ function StatAPI.GetManaRegen()
 end
 
 -- Retail has no health regen figure, so HP/s is measured there.
-Stats.healthRegenMeasured = GetUnitHealthRegenRateFromSpirit == nil
+Stats.healthRegenMeasured = _G.GetUnitHealthRegenRateFromSpirit == nil
 
 local HEALTH_WINDOW = 5 -- seconds of gains the measured rate averages over
 local gainTimes, gainAmounts = {}, {}
@@ -546,7 +546,7 @@ end
 ---@return any
 function StatAPI.GetHealthRegen(now)
     if not Stats.healthRegenMeasured then
-        return DefaultIfNil(SafeGetValue(GetUnitHealthRegenRateFromSpirit, "player"), 0)
+        return DefaultIfNil(SafeGetValue(_G.GetUnitHealthRegenRateFromSpirit, "player"), 0)
     end
     if not healthReadable then return heldHealthRate end
     return MeasuredHealthRate(now or GetTime())
