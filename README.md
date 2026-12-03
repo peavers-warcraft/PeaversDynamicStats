@@ -9,6 +9,9 @@ A World of Warcraft addon that visualizes your primary and secondary stats with 
 <!-- peavers:features -->
 - Real-time tracking of primary stats (strength, agility, intellect, stamina)
 - Real-time tracking of secondary stats (haste, crit, mastery, versatility)
+- Tertiary and defensive stats: speed, leech, avoidance, dodge, parry and block
+- **HP/s and MP/s bars** (off by default) — current health and mana regeneration per second. MP/s follows the five-second rule on WoW Forever and in-combat regen on retail; HP/s uses the client's Spirit regen where it has one and is measured from your actual health gain elsewhere
+- On WoW Forever, the vanilla character sheet's stats in place of mastery, versatility and the tertiary stats: Spirit, attack power, ranged attack power, spell power, bonus healing, hit, spell crit and expertise
 - Combat-aware updates with increased frequency during combat
 - Customizable bar colors, textures, spacing, and dimensions
 - Movable and lockable frame positioning
@@ -28,7 +31,7 @@ A World of Warcraft addon that visualizes your primary and secondary stats with 
 <!-- peavers:configuration -->
 Access settings through `/pds config` to customize:
 
-- Which stats to display
+- Which stats to display (HP/s and MP/s are off until you turn them on)
 - Bar colors, size, and spacing
 - Frame lock/unlock
 - Combat-only visibility
