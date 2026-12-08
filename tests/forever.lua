@@ -1,3 +1,4 @@
+---@diagnostic disable: duplicate-set-field
 --------------------------------------------------------------------------------
 -- src/Stats.lua on WoW Forever, driven against stand-in globals.
 --

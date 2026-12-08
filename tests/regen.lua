@@ -1,3 +1,4 @@
+---@diagnostic disable: duplicate-set-field, deprecated
 --------------------------------------------------------------------------------
 -- The MP/s and HP/s bars of src/Stats.lua, driven against stand-in globals.
 --
