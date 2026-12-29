@@ -1259,7 +1259,7 @@ function Stats:CheckForThiefsVersatilityLegacy()
 
             -- Try GetTalentInfo method 1
             pcall(function()
-                local _, talentName, _, isSelected = GetTalentInfo(tier, column, 1)
+                local _, talentName, _, isSelected = _G.GetTalentInfo(tier, column, 1)
                 name = talentName
                 selected = isSelected
             end)
@@ -1267,7 +1267,7 @@ function Stats:CheckForThiefsVersatilityLegacy()
             -- Try GetTalentInfo method 2 (different parameter order)
             if not name then
                 pcall(function()
-                    local _, talentName, _, isSelected = GetTalentInfo(1, tier, column)
+                    local _, talentName, _, isSelected = _G.GetTalentInfo(1, tier, column)
                     name = talentName
                     selected = isSelected
                 end)
