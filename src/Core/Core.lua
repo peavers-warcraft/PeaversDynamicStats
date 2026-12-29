@@ -239,11 +239,12 @@ function Core:OnFrameMoved()
 end
 
 -- Allows pinning loaded positions from here on. During login, stats read as zero
--- and the UI scale may not be applied yet; in combat, stats are secret and zero
--- bars stay visible. Converting a saved position at either height would save the
+-- and the UI scale may not be applied yet; in combat and battlegrounds, stats
+-- are secret and zero bars can be visible. Converting a saved position at either height would save the
 -- wrong place.
 function Core:SettleFramePosition()
 	if self.positionSettled or InCombatLockdown() then return end
+	if not PDS.BarManager.valuesSettled or PDS.BarManager:HasSecretValues() then return end
 	PDS.BarManager:UpdateAllBars()
 	self.positionSettled = true
 	self:PinFramePosition()

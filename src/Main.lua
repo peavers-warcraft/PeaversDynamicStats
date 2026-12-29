@@ -342,6 +342,12 @@ PeaversCommons.Events:Init(addonName, function()
     PeaversCommons.Events:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED", function(_, _, state)
         if state == Enum.AddOnRestrictionState.Activating then
             RefreshBars()
+        elseif state == Enum.AddOnRestrictionState.Inactive then
+            -- Stats are readable again, but not until this event is over
+            C_Timer.After(1, function()
+                RefreshBars()
+                PDS.Core:SettleFramePosition()
+            end)
         end
     end)
 
@@ -477,7 +483,22 @@ PeaversCommons.Events:Init(addonName, function()
     -- Recreate them once we've entered the world so PRIMARY_STAT (which
     -- depends on the active spec) resolves to the correct color/value.
     local primaryStatRefreshed = false
+    -- Counts loading screens, so a timer started before one does nothing after it
+    local worldVisit = 0
+    PeaversCommons.Events:RegisterEvent("PLAYER_LEAVING_WORLD", function()
+        worldVisit = worldVisit + 1
+        PDS.BarManager.valuesSettled = false
+    end)
     PeaversCommons.Events:RegisterEvent("PLAYER_ENTERING_WORLD", function()
+        -- Late enough for stats, spec profile and UI scale to have arrived
+        local visit = worldVisit
+        C_Timer.After(3, function()
+            if visit ~= worldVisit then return end
+            PDS.BarManager.valuesSettled = true
+            RefreshBars()
+            PDS.Core:SettleFramePosition()
+        end)
+
         if primaryStatRefreshed then return end
         primaryStatRefreshed = true
         C_Timer.After(0.1, function()
@@ -492,8 +513,6 @@ PeaversCommons.Events:Init(addonName, function()
                 PDS.Core:AdjustFrameHeight()
             end
         end)
-        -- Late enough for stats, spec profile and UI scale to have arrived
-        C_Timer.After(3, function() PDS.Core:SettleFramePosition() end)
     end)
 
     C_Timer.After(0.5, function()

@@ -380,7 +380,11 @@ local function ReadAttackPower(statType)
         return held
     end
     local total = math.max((base or 0) + (posBuff or 0) + (negBuff or 0), 0)
-    foreverPowerHeld[statType] = total
+    -- A 0 read around a loading screen is not a real total. Held into a
+    -- battleground it would pass for one, and hide the bar.
+    if total ~= 0 or not PDS.BarManager or PDS.BarManager.valuesSettled then
+        foreverPowerHeld[statType] = total
+    end
     return total
 end
 

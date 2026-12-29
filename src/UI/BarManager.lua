@@ -22,13 +22,45 @@ BarManager.previousValues = {}
 -- Bar Creation (PDS-specific)
 --------------------------------------------------------------------------------
 
+-- Which bars show, and in what order, is decided from values the client will not
+-- always give: they read 0 while a loading screen is up, and are secret in
+-- combat and for the whole of a battleground, reload included. Deciding then
+-- brings every zero bar back and drops the sort order. So the last layout made
+-- from real values is kept, saved per character and spec, and used until the
+-- values can be trusted again. Main.lua says when that is.
+BarManager.valuesSettled = false
+
+local function RememberedLayout()
+    local db = PDS.Config.db
+    if not db or not db.char then
+        BarManager.sessionLayout = BarManager.sessionLayout or { hidden = {} }
+        return BarManager.sessionLayout
+    end
+    db.char.barLayouts = db.char.barLayouts or {}
+    local layouts = db.char.barLayouts
+    -- The spec cannot be read early in a login; it is most likely the last one
+    local specID = PDS.Config.GetSpecialization and PDS.Config:GetSpecialization()
+        or layouts.lastSpec or 0
+    layouts.lastSpec = specID
+    layouts[specID] = layouts[specID] or { hidden = {} }
+    return layouts[specID]
+end
+
 -- Should this bar be hidden because its value is 0 and auto-hide is enabled?
--- Returns false for secret values so we never compare them against 0.
+-- Falls back to the last real answer when the value cannot be trusted; a stat
+-- that never had one is shown if its value is secret.
 local function ShouldHideForZero(value, statType)
     if not PDS.Config.autoHideZeroStats then return false end
     if PDS.Stats:IsRateStat(statType) then return false end
-    if PDS.Stats.IsSecretValue(value) then return false end
-    return value == 0
+
+    local hidden = RememberedLayout().hidden
+    local secret = PDS.Stats.IsSecretValue(value)
+    if BarManager.valuesSettled and not secret then
+        hidden[statType] = value == 0
+        return hidden[statType]
+    end
+    if hidden[statType] ~= nil then return hidden[statType] end
+    return not secret and value == 0
 end
 
 -- Creates or recreates all stat bars based on current configuration
@@ -180,15 +212,15 @@ end
 
 -- Returns the list of stat types ordered by current rating (highest first),
 -- with primary/non-rated stats appended at the end in their STAT_ORDER positions.
--- In combat all ratings become secret; if so, reuses the last computed order.
+-- Equal ratings keep their STAT_ORDER positions. While ratings are secret or not
+-- settled, the last real order is used instead.
 function BarManager:ComputeSortOrder()
     local IsSecretValue = PDS.Stats.IsSecretValue
     local rated = {}
     local nonRated = {}
     local anySecret = false
-    local allSecret = true
 
-    for _, statType in ipairs(PDS.Stats.STAT_ORDER) do
+    for index, statType in ipairs(PDS.Stats.STAT_ORDER) do
         if PDS.Config.showStats[statType] then
             if PDS.Stats:IsPrimaryStat(statType) then
                 table.insert(nonRated, statType)
@@ -197,18 +229,22 @@ function BarManager:ComputeSortOrder()
                 if IsSecretValue(rating) then
                     anySecret = true
                 else
-                    allSecret = false
-                    table.insert(rated, { statType = statType, rating = rating or 0 })
+                    table.insert(rated, { statType = statType, rating = rating or 0, index = index })
                 end
             end
         end
     end
 
-    if anySecret and allSecret and self.cachedSortOrder then
-        return self.cachedSortOrder
+    local trusted = self.valuesSettled and not anySecret
+    local remembered = RememberedLayout()
+    if not trusted and remembered.order then
+        return self:ShownInOrder(remembered.order)
     end
 
-    table.sort(rated, function(a, b) return a.rating > b.rating end)
+    table.sort(rated, function(a, b)
+        if a.rating ~= b.rating then return a.rating > b.rating end
+        return a.index < b.index
+    end)
 
     local order = {}
     for _, entry in ipairs(rated) do
@@ -230,8 +266,39 @@ function BarManager:ComputeSortOrder()
         end
     end
 
-    self.cachedSortOrder = order
+    if trusted then
+        remembered.order = order
+    end
     return order
+end
+
+-- A remembered order, brought up to date with the stats shown now: any turned
+-- off since are dropped, and any turned on go at the end.
+function BarManager:ShownInOrder(remembered)
+    local order, placed = {}, {}
+    local function Place(list)
+        for _, statType in ipairs(list) do
+            if PDS.Config.showStats[statType] and not placed[statType] then
+                placed[statType] = true
+                table.insert(order, statType)
+            end
+        end
+    end
+    Place(remembered)
+    Place(PDS.Stats.STAT_ORDER)
+    return order
+end
+
+-- Whether any stat that can be hidden for reading 0 is unreadable right now.
+-- Rate stats never are, so they have no say in the frame's height.
+function BarManager:HasSecretValues()
+    for _, bar in ipairs(self.bars) do
+        if not PDS.Stats:IsRateStat(bar.statType)
+            and PDS.Stats.IsSecretValue(PDS.Stats:GetValue(bar.statType)) then
+            return true
+        end
+    end
+    return false
 end
 
 -- Returns true if the two lists describe the same order
@@ -316,11 +383,14 @@ function BarManager:UpdateAllBars()
                 bar:UpdateColor()
             end
 
-            local shouldHide = ShouldHideForZero(value, statKey)
-            if shouldHide ~= (bar.hiddenByZero == true) then
-                bar.hiddenByZero = shouldHide
-                layoutDirty = true
-            end
+        end
+
+        -- Secret values too: a bar hidden for a loading screen's 0, with no
+        -- remembered answer, has to come back
+        local shouldHide = ShouldHideForZero(value, statKey)
+        if shouldHide ~= (bar.hiddenByZero == true) then
+            bar.hiddenByZero = shouldHide
+            layoutDirty = true
         end
     end
 
