@@ -96,6 +96,7 @@ local function load(config)
     PDS.Core:AdjustFrameHeight()
     PDS.Core:ApplyFramePosition()
     values = real
+    PDS.BarManager.valuesSettled = true
     PDS.BarManager:UpdateAllBars()
 
     return PDS, values
