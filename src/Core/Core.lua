@@ -142,6 +142,13 @@ function Core:UpdateLayoutForGrowthAnchor()
 	end
 end
 
+-- The saved anchor point, moved to the edge the bars grow from
+local function PinnedPoint()
+	local point = PDS.Config.framePoint or "CENTER"
+	local side = point:match("LEFT$") or point:match("RIGHT$") or ""
+	return (GrowsFromBottom() and "BOTTOM" or "TOP") .. side
+end
+
 -- Applies frame position from current Config values
 -- Call this after loading a profile to update the physical frame position
 -- Supports both absolute positioning (UIParent) and relative anchoring (to another frame)
@@ -176,7 +183,15 @@ function Core:ApplyFramePosition()
 		PDS.Config.frameX or 0,
 		PDS.Config.frameY or 0
 	)
-	self:PinFramePosition()
+
+	-- A profile or template can bring in a position that is not pinned yet. Its
+	-- stats may still be changing with the spec, and in combat zero bars are on
+	-- show, so wait for a height that can be trusted. If combat is still going
+	-- by then, PLAYER_REGEN_ENABLED tries again.
+	if self.positionSettled and PinnedPoint() ~= (PDS.Config.framePoint or "CENTER") then
+		self.positionSettled = false
+		C_Timer.After(1, function() self:SettleFramePosition() end)
+	end
 end
 
 -- Where an anchor point sits between the bottom (0) and the top (1) of a frame
@@ -193,14 +208,14 @@ end
 -- screen, and the default is RIGHT, so the edge the bars start from used to
 -- shift by half or all of each change. Held by that edge, only the far end moves.
 --
--- The conversion depends on the current height, so call this once the frame has
--- its final size, never between a profile load and AdjustFrameHeight.
-function Core:PinFramePosition()
-	if not self.positionSettled or not self.frame or self.anchoredToFrame then return end
+-- The conversion depends on the current height, so a position loaded from disk
+-- waits for SettleFramePosition. One the user has just dropped is right at the
+-- height on screen, and passes `dropped` to be pinned straight away.
+function Core:PinFramePosition(dropped)
+	if not (self.positionSettled or dropped) or not self.frame or self.anchoredToFrame then return end
 
 	local point = PDS.Config.framePoint or "CENTER"
-	local side = point:match("LEFT$") or point:match("RIGHT$") or ""
-	local pinned = (GrowsFromBottom() and "BOTTOM" or "TOP") .. side
+	local pinned = PinnedPoint()
 	if pinned == point then return end
 
 	local x = PDS.Config.frameX or 0
@@ -219,13 +234,14 @@ end
 function Core:OnFrameMoved()
 	-- A drag detaches the frame from the one it was anchored to
 	self.anchoredToFrame = false
-	self:PinFramePosition()
+	self:PinFramePosition(true)
 	PDS.Config:Save()
 end
 
--- Allows pinning from here on. During login, stats read as zero and the UI scale
--- may not be applied yet; in combat, stats are secret and zero bars stay
--- visible. Converting a saved position at either height would save the wrong place.
+-- Allows pinning loaded positions from here on. During login, stats read as zero
+-- and the UI scale may not be applied yet; in combat, stats are secret and zero
+-- bars stay visible. Converting a saved position at either height would save the
+-- wrong place.
 function Core:SettleFramePosition()
 	if self.positionSettled or InCombatLockdown() then return end
 	PDS.BarManager:UpdateAllBars()

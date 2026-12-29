@@ -43,6 +43,13 @@ end
 
 local inCombat = false
 _G.InCombatLockdown = function() return inCombat end
+local timers = {}
+_G.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+local function runTimers()
+    local due = timers
+    timers = {}
+    for _, fn in ipairs(due) do fn() end
+end
 _G.UIParent = { GetHeight = function() return SCREEN_H end, GetWidth = function() return SCREEN_W end }
 
 local STATS = { "CRIT", "HASTE", "LEECH", "SPEED" }
@@ -144,6 +151,70 @@ do
         print("  FAIL position converted in combat")
     end
     inCombat = false
+end
+
+-- Dropped before the position has settled, in a login during combat: still held
+do
+    local PDS, values = load({ growthAnchor = "TOPLEFT", framePoint = "RIGHT", frameX = -20, frameY = 0 })
+    local frame = PDS.Core.frame
+    inCombat = true
+    values.LEECH, values.SPEED = 5, 5
+    PDS.BarManager:UpdateAllBars()
+    PDS.Config.framePoint, PDS.Config.frameX, PDS.Config.frameY = "LEFT", 10, 50
+    frame:ClearAllPoints()
+    frame:SetPoint("LEFT", 10, 50)
+    local dropped = frame:Top()
+    PDS.Core:OnFrameMoved()
+    inCombat = false
+    values.LEECH, values.SPEED = 0, 0
+    PDS.Core:SettleFramePosition()
+    near("drag before settling", frame:Top(), dropped)
+end
+
+-- An old position loaded in combat, by a template say, waits for the real height
+do
+    local PDS, values = load({ growthAnchor = "TOPLEFT", framePoint = "RIGHT", frameX = -20, frameY = 0 })
+    local Core, frame = PDS.Core, PDS.Core.frame
+    local want = frame:Top()
+    Core:SettleFramePosition()
+    inCombat = true
+    values.LEECH, values.SPEED = 5, 5
+    PDS.BarManager:UpdateAllBars()
+    PDS.Config.framePoint, PDS.Config.frameX, PDS.Config.frameY = "RIGHT", -20, 0
+    Core:ApplyFramePosition()
+    runTimers()
+    if PDS.Config.framePoint ~= "RIGHT" then
+        failures = failures + 1
+        print("  FAIL loaded position converted in combat")
+    end
+    inCombat = false
+    values.LEECH, values.SPEED = 0, 0
+    Core:SettleFramePosition()
+    near("loaded in combat", frame:Top(), want)
+    if PDS.Config.framePoint ~= "TOPRIGHT" then
+        failures = failures + 1
+        print("  FAIL loaded position not pinned after combat")
+    end
+end
+
+-- Loaded out of combat, with the new spec's stats arriving a moment later
+do
+    local PDS, values = load({ growthAnchor = "TOPLEFT", framePoint = "RIGHT", frameX = -20, frameY = 0 })
+    local Core, frame = PDS.Core, PDS.Core.frame
+    local want = frame:Top()
+    Core:SettleFramePosition()
+    values.LEECH, values.SPEED = 5, 5
+    PDS.BarManager:UpdateAllBars()
+    PDS.Config.framePoint, PDS.Config.frameX, PDS.Config.frameY = "RIGHT", -20, 0
+    Core:ApplyFramePosition()
+    values.LEECH, values.SPEED = 0, 0
+    PDS.BarManager:UpdateAllBars()
+    runTimers()
+    near("loaded with stats still changing", frame:Top(), want)
+    if PDS.Config.framePoint ~= "TOPRIGHT" then
+        failures = failures + 1
+        print("  FAIL loaded position never pinned")
+    end
 end
 
 -- A frame anchored to another one keeps that anchor
