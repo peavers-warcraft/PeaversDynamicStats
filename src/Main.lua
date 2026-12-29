@@ -409,11 +409,6 @@ PeaversCommons.Events:Init(addonName, function()
             end
         end
 
-        -- Reapply frame position from loaded profile
-        if PDS.Core and PDS.Core.ApplyFramePosition then
-            PDS.Core:ApplyFramePosition()
-        end
-
         -- Update layout for growth anchor (title bar and content frame positioning)
         if PDS.Core and PDS.Core.UpdateLayoutForGrowthAnchor then
             PDS.Core:UpdateLayoutForGrowthAnchor()
@@ -423,6 +418,11 @@ PeaversCommons.Events:Init(addonName, function()
         if PDS.BarManager and PDS.Core and PDS.Core.contentFrame then
             PDS.BarManager:CreateBars(PDS.Core.contentFrame)
             PDS.Core:AdjustFrameHeight()
+        end
+
+        -- Reapply frame position from loaded profile, now the height is final
+        if PDS.Core and PDS.Core.ApplyFramePosition then
+            PDS.Core:ApplyFramePosition()
         end
 
         -- Refresh Config UI to reflect new profile values
@@ -447,6 +447,10 @@ PeaversCommons.Events:Init(addonName, function()
         end
         -- Save settings when combat ends
         PDS.Config:Save()
+        -- Only does anything when login itself was in combat
+        if not PDS.Core.positionSettled then
+            C_Timer.After(1, function() PDS.Core:SettleFramePosition() end)
+        end
 
         -- WoW 12.0: Refresh talent cache after combat ends (aura APIs now accessible)
         if PDS.Stats and PDS.Stats.combatCache then
@@ -488,6 +492,8 @@ PeaversCommons.Events:Init(addonName, function()
                 PDS.Core:AdjustFrameHeight()
             end
         end)
+        -- Late enough for stats, spec profile and UI scale to have arrived
+        C_Timer.After(3, function() PDS.Core:SettleFramePosition() end)
     end)
 
     C_Timer.After(0.5, function()

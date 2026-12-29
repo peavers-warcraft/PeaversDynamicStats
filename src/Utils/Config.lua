@@ -63,8 +63,6 @@ PDS.Config = ConfigManager:NewWithAceDB(
             if not PDS.Core or not PDS.Core.frame then return end
 
             PDS.Core.frame:SetWidth(PDS.Config.frameWidth)
-            PDS.Core:ApplyFramePosition()
-
             if PDS.BarManager and PDS.Core.contentFrame then
                 PDS.BarManager:CreateBars(PDS.Core.contentFrame)
                 PDS.BarManager:ResizeBars()
@@ -73,6 +71,8 @@ PDS.Config = ConfigManager:NewWithAceDB(
 
             PDS.Core:UpdateTitleBarVisibility()
             PDS.Core:UpdateFrameLock()
+            -- After the height is final: see Core:PinFramePosition
+            PDS.Core:ApplyFramePosition()
 
             if PDS.Core.UpdateFrameVisibility then
                 PDS.Core:UpdateFrameVisibility()
