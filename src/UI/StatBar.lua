@@ -306,7 +306,7 @@ local function AttachDragHandlers(frame)
                 PDS.Config.framePoint = point
                 PDS.Config.frameX = x
                 PDS.Config.frameY = y
-                PDS.Config:Save()
+                PDS.Core:OnFrameMoved()
             end
         end
     end)

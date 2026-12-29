@@ -145,10 +145,8 @@ function TemplateUI:ApplyTemplate(name)
 
     -- Refresh the UI
     if PDS.Core and PDS.Core.frame then
-        -- Update frame size and position
+        -- Update frame size
         PDS.Core.frame:SetWidth(config.frameWidth)
-        PDS.Core.frame:ClearAllPoints()
-        PDS.Core.frame:SetPoint(config.framePoint, config.frameX, config.frameY)
 
         -- Update backdrop
         PDS.Core.frame:SetBackdropColor(
@@ -182,6 +180,9 @@ function TemplateUI:ApplyTemplate(name)
         if PDS.Core.UpdateLayoutForGrowthAnchor then
             PDS.Core:UpdateLayoutForGrowthAnchor()
         end
+
+        -- After the height is final: see Core:PinFramePosition
+        PDS.Core:ApplyFramePosition()
     end
 
     -- Refresh the Config UI to reflect new settings

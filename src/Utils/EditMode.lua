@@ -86,6 +86,12 @@ function PDS.ApplySetting(key, value)
                 PDS.Core.titleBar:SetBackdropBorderColor(0, 0, 0, alpha)
             end
         end
+    elseif key == "growthAnchor" then
+        if PDS.Core and PDS.Core.UpdateLayoutForGrowthAnchor then
+            PDS.Core:UpdateLayoutForGrowthAnchor()
+            RefreshBars()
+            PDS.Core:PinFramePosition()
+        end
     elseif key == "lockPosition" then
         if PDS.Core then PDS.Core:UpdateFrameLock() end
     elseif key == "showTitleBar" then
@@ -284,7 +290,7 @@ local function SavePosition(_, point, x, y)
     PDS.Config.framePoint = point
     PDS.Config.frameX = x
     PDS.Config.frameY = y
-    PDS.Config:Save()
+    PDS.Core:OnFrameMoved()
 end
 
 -- The frame drags itself when unlocked, and Edit Mode drags it through its own
