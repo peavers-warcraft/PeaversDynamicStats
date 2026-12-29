@@ -26,8 +26,8 @@ BarManager.previousValues = {}
 -- always give: they read 0 while a loading screen is up, and are secret in
 -- combat and for the whole of a battleground, reload included. Deciding then
 -- brings every zero bar back and drops the sort order. So the last layout made
--- from real values is kept, saved per character, and used until the values can
--- be trusted again. Main.lua says when that is.
+-- from real values is kept, saved per character and spec, and used until the
+-- values can be trusted again. Main.lua says when that is.
 BarManager.valuesSettled = false
 
 local function RememberedLayout()
@@ -36,8 +36,14 @@ local function RememberedLayout()
         BarManager.sessionLayout = BarManager.sessionLayout or { hidden = {} }
         return BarManager.sessionLayout
     end
-    db.char.barLayout = db.char.barLayout or { hidden = {} }
-    return db.char.barLayout
+    db.char.barLayouts = db.char.barLayouts or {}
+    local layouts = db.char.barLayouts
+    -- The spec cannot be read early in a login; it is most likely the last one
+    local specID = PDS.Config.GetSpecialization and PDS.Config:GetSpecialization()
+        or layouts.lastSpec or 0
+    layouts.lastSpec = specID
+    layouts[specID] = layouts[specID] or { hidden = {} }
+    return layouts[specID]
 end
 
 -- Should this bar be hidden because its value is 0 and auto-hide is enabled?
@@ -283,10 +289,14 @@ function BarManager:ShownInOrder(remembered)
     return order
 end
 
--- Whether any shown stat is unreadable right now
+-- Whether any stat that can be hidden for reading 0 is unreadable right now.
+-- Rate stats never are, so they have no say in the frame's height.
 function BarManager:HasSecretValues()
     for _, bar in ipairs(self.bars) do
-        if PDS.Stats.IsSecretValue(PDS.Stats:GetValue(bar.statType)) then return true end
+        if not PDS.Stats:IsRateStat(bar.statType)
+            and PDS.Stats.IsSecretValue(PDS.Stats:GetValue(bar.statType)) then
+            return true
+        end
     end
     return false
 end
@@ -373,11 +383,14 @@ function BarManager:UpdateAllBars()
                 bar:UpdateColor()
             end
 
-            local shouldHide = ShouldHideForZero(value, statKey)
-            if shouldHide ~= (bar.hiddenByZero == true) then
-                bar.hiddenByZero = shouldHide
-                layoutDirty = true
-            end
+        end
+
+        -- Secret values too: a bar hidden for a loading screen's 0, with no
+        -- remembered answer, has to come back
+        local shouldHide = ShouldHideForZero(value, statKey)
+        if shouldHide ~= (bar.hiddenByZero == true) then
+            bar.hiddenByZero = shouldHide
+            layoutDirty = true
         end
     end
 

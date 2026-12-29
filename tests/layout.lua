@@ -48,6 +48,7 @@ local function all(v)
 end
 
 local stats
+local spec
 
 -- One UI session. `char` is what the last one saved.
 local function newSession(char)
@@ -63,13 +64,14 @@ local function newSession(char)
             autoHideZeroStats = true, sortBarsByRating = true, barHeight = 20, barSpacing = 0,
             showStats = showStats, db = { char = char },
             GetGrowthDirection = function() return 1, 1, "BOTTOMLEFT" end,
+            GetSpecialization = function() return spec end,
         },
         Core = { AdjustFrameHeight = nop },
         Stats = {
             STAT_ORDER = STAT_ORDER,
             STAT_TYPES = { CRIT = "CRIT", HASTE = "HASTE", MASTERY = "MASTERY", VERSATILITY = "VERSATILITY" },
             IsSecretValue = function(v) return v == secret end,
-            IsRateStat = function() return false end,
+            IsRateStat = function(_, s) return s == "REGEN" end,
             IsPrimaryStat = function(_, s) return FLAT[s] == true end,
             GetName = function(_, s) return s end,
             GetValue = function(_, s) return stats.value[s] end,
@@ -154,6 +156,55 @@ do
     PDS.Config.showStats.HASTE, PDS.Config.showStats.CRIT = true, false
     m:CreateBars({})
     check("stats toggled while secret", layout(m), "SPELL_CRIT SPIRIT HEALING HASTE")
+end
+
+-- First ever login is in a battleground, with stats reading 0 before secret
+do
+    stats = all(0)
+    local m = newSession({})
+    m:CreateBars({})
+    check("nothing remembered, stats at 0", layout(m), "")
+    stats = all(secret)
+    m:UpdateAllBars()
+    local shown = {}
+    for _, bar in ipairs(m.bars) do shown[#shown + 1] = bar.statType end
+    check("nothing remembered, stats secret", layout(m), table.concat(shown, " "))
+    check("every bar is there", #shown, #STAT_ORDER)
+end
+
+-- Each spec has its own layout; one that cannot be read yet is the last one
+do
+    local saved = {}
+    spec = 71
+    stats = real()
+    local m = newSession(saved)
+    m.valuesSettled = true
+    m:CreateBars({})
+    spec = 73
+    stats.value.BLOCK, stats.rating.BLOCK = 5, 9
+    m:CreateBars({})
+    local tank = "BLOCK CRIT SPELL_CRIT HASTE SPIRIT HEALING"
+    check("second spec", layout(m), tank)
+    stats = all(secret)
+    spec = 71
+    m:CreateBars({})
+    check("first spec while secret", layout(m), USUAL)
+    spec = 73
+    m:CreateBars({})
+    check("second spec while secret", layout(m), tank)
+    spec = nil
+    m = newSession(saved)
+    m:CreateBars({})
+    check("spec not readable yet", layout(m), tank)
+end
+
+-- A secret regen rate says nothing about the height
+do
+    stats = real()
+    stats.value.REGEN = secret
+    local m = newSession({})
+    m.bars = { { statType = "CRIT" }, { statType = "REGEN" } }
+    check("only a rate secret", m:HasSecretValues(), false)
 end
 
 if failures > 0 then

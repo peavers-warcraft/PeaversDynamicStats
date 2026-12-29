@@ -346,6 +346,25 @@ inCombat = true
 value = read(Stats, "SPELL_CRIT")
 check("spell crit in combat is live", isSecret(value) and value.source, "GetSpellCritChance")
 
+-- A loading screen's 0 does not replace the attack power held for secrets
+do
+    fresh("WARRIOR")
+    local S, addon = install(true)
+    addon.BarManager = { valuesSettled = false }
+    sheet.ap = { 0, 0, 0 }
+    check("attack power while loading", (read(S, "ATTACK_POWER")), 0)
+    inCombat = true
+    check("loading 0 is not held", isSecret((read(S, "ATTACK_POWER"))), true)
+    inCombat, addon.BarManager.valuesSettled = false, true
+    sheet.ap = { 400, 100, 0 }
+    read(S, "ATTACK_POWER")
+    addon.BarManager.valuesSettled = false
+    sheet.ap = { 0, 0, 0 }
+    read(S, "ATTACK_POWER")
+    inCombat, addon.BarManager.valuesSettled = true, true
+    check("held total survives a loading screen", (read(S, "ATTACK_POWER")), 500)
+end
+
 if failures == 0 then
     print("all Forever stat checks passed")
 else
